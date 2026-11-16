@@ -163,3 +163,11 @@ describe('call-analyzer', () => {
 		assert.ok(callNames.some(n => n.includes('console.log')), 'Should find console.log call');
 	});
 });
+
+describe('call-analyzer callers', () => {
+	it('names the function, not the destructured default, as the caller', () => {
+		const ast = parseFile('export async function due({ now = Date.now() }) { return now; }\n', 'a.js');
+		const call = extractCalls(ast).find(c => c.callee === 'Date.now');
+		assert.equal(call.caller, 'due');
+	});
+});

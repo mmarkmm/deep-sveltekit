@@ -28,9 +28,10 @@
     "node": ">=18.0.0"
   },
   "dependencies": {
-    "acorn": "^8.18.0",
+    "@sveltejs/acorn-typescript": "^1.0.13",
+    "acorn": "^8.19.0",
     "acorn-jsx": "^5.3.2",
-    "acorn-walk": "^8.3.5"
+    "svelte": "^5.57.3"
   },
   "files": [
     "bin/",

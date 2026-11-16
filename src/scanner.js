@@ -1,7 +1,7 @@
 import { readdir, readFile, stat } from 'fs/promises';
 import { join, relative, extname, resolve, sep } from 'path';
 
-const SUPPORTED_EXTENSIONS = new Set(['.js', '.mjs', '.cjs', '.ts', '.tsx', '.jsx', '.svelte']);
+const SUPPORTED_EXTENSIONS = new Set(['.js', '.mjs', '.cjs', '.ts', '.mts', '.cts', '.tsx', '.jsx', '.svelte']);
 
 const DEFAULT_IGNORE = [
   'node_modules', '.git', 'dist', 'build', '.svelte-kit',

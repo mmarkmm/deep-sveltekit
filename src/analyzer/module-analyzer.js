@@ -1,3 +1,5 @@
+import { walk } from './walk.js';
+
 function getSpecifierType(specifier) {
   switch (specifier.type) {
     case 'ImportDefaultSpecifier': return 'default';
@@ -12,6 +14,14 @@ function getSpecifierImported(specifier) {
   if (specifier.type === 'ImportNamespaceSpecifier') return '*';
   return specifier.imported?.name || specifier.local?.name;
 }
+
+const TS_DECLARATION_TYPES = {
+  TSTypeAliasDeclaration: 'type',
+  TSInterfaceDeclaration: 'interface',
+  TSEnumDeclaration: 'enum',
+  TSModuleDeclaration: 'namespace',
+  TSDeclareFunction: 'function',
+};
 
 function detectDeclarationType(declaration) {
   if (!declaration) return 'const';
@@ -57,6 +67,11 @@ function extractExportNames(declaration) {
     return declaration.id ? [{ name: declaration.id.name, type: detectDeclarationType(declaration) }] : [];
   }
 
+  if (TS_DECLARATION_TYPES[declaration.type]) {
+    const name = declaration.id?.name ?? declaration.id?.value;
+    return name ? [{ name, type: TS_DECLARATION_TYPES[declaration.type] }] : [];
+  }
+
   if (declaration.type === 'VariableDeclaration') {
     const type = detectDeclarationType(declaration);
     return declaration.declarations.flatMap(d => {
@@ -70,10 +85,7 @@ function extractExportNames(declaration) {
 
 function walkForDynamicImports(ast) {
   const dynamicImports = [];
-  if (!ast) return dynamicImports;
-
-  function visit(node) {
-    if (!node || typeof node !== 'object') return;
+  walk(ast, node => {
     if (node.type === 'ImportExpression' && typeof node.source?.value === 'string') {
       dynamicImports.push({
         source: node.source.value,
@@ -82,20 +94,7 @@ function walkForDynamicImports(ast) {
         line: node.loc?.start?.line || 0
       });
     }
-    for (const key of Object.keys(node)) {
-      if (key === 'type' || key === 'loc' || key === 'start' || key === 'end') continue;
-      const child = node[key];
-      if (Array.isArray(child)) {
-        for (const item of child) {
-          if (item && typeof item === 'object' && item.type) visit(item);
-        }
-      } else if (child && typeof child === 'object' && child.type) {
-        visit(child);
-      }
-    }
-  }
-
-  visit(ast);
+  });
   return dynamicImports;
 }
 
@@ -107,8 +106,11 @@ export function extractModuleInfo(ast) {
 
   for (const node of ast.body) {
     if (node.type === 'ImportDeclaration') {
+      const typeOnly = node.importKind === 'type'
+        || (node.specifiers.length > 0 && node.specifiers.every(s => s.importKind === 'type'));
       imports.push({
         source: node.source.value,
+        ...(typeOnly && { typeOnly: true }),
         specifiers: node.specifiers.map(s => ({
           local: s.local.name,
           imported: getSpecifierImported(s),
@@ -132,8 +134,8 @@ export function extractModuleInfo(ast) {
     if (node.type === 'ExportNamedDeclaration' && !node.declaration && node.specifiers?.length) {
       for (const spec of node.specifiers) {
         exports.push({
-          name: spec.exported?.name || spec.local?.name,
-          type: node.source ? 'reexport' : 'const',
+          name: spec.exported?.name ?? spec.exported?.value ?? spec.local?.name,
+          type: node.source ? 'reexport' : node.exportKind === 'type' || spec.exportKind === 'type' ? 'type' : 'const',
           line: node.loc?.start?.line || 0,
           ...(node.source && { source: node.source.value })
         });
@@ -143,6 +145,7 @@ export function extractModuleInfo(ast) {
         imports.push({
           source: node.source.value,
           isReExport: true,
+          ...(node.exportKind === 'type' && { typeOnly: true }),
           specifiers: node.specifiers.map(s => ({
             local: s.local.name,
             imported: s.local.name,
@@ -188,5 +191,13 @@ export function extractModuleInfo(ast) {
   const dynamicImports = walkForDynamicImports(ast);
   imports.push(...dynamicImports);
 
-  return { imports, exports };
+  // overload signatures and their implementation share one name
+  const seen = new Set();
+  const uniqueExports = exports.filter(e => {
+    if (seen.has(e.name)) return false;
+    seen.add(e.name);
+    return true;
+  });
+
+  return { imports, exports: uniqueExports };
 }

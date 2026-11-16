@@ -1,16 +1,15 @@
 import { parseSource } from './parser.js';
 import { extractModuleInfo } from './module-analyzer.js';
-import { extractFunctions } from './function-analyzer.js';
-import { extractCalls, extractReferences } from './call-analyzer.js';
+import { collect } from './collect.js';
 import { calculateMetrics } from '../graph/metrics.js';
 import { dirname } from 'path';
 
 function describeError(stage, err) {
   return {
     stage,
-    message: String(err?.message ?? err).replace(/\s*\(\d+:\d+\)$/, ''),
-    line: err?.loc?.line ?? null,
-    column: err?.loc?.column ?? null,
+    message: String(err?.message ?? err).split('\n')[0].replace(/\s*\(\d+:\d+\)$/, ''),
+    line: err?.loc?.line ?? err?.start?.line ?? null,
+    column: err?.loc?.column ?? err?.start?.column ?? null,
   };
 }
 
@@ -45,8 +44,8 @@ export function analyzeFile(scannedFile) {
     return result;
   }
 
-  // Each step runs on its own so a walker bug in one keeps the others' results.
-  let error;
+  // Each step runs on its own so a bug in one keeps the others' results.
+  let error = parsed.error ? describeError('template', parsed.error) : undefined;
   const step = (stage, fn, fallback) => {
     try {
       return fn();
@@ -56,12 +55,12 @@ export function analyzeFile(scannedFile) {
     }
   };
 
-  const { ast } = parsed;
+  const { ast, template } = parsed;
+  const content = scannedFile.content;
   const moduleInfo = step('modules', () => extractModuleInfo(ast), { imports: [], exports: [] });
-  const { functions, classes } = step('functions', () => extractFunctions(ast, scannedFile.content), { functions: [], classes: [] });
-  const calls = step('calls', () => extractCalls(ast), []);
-  const references = step('references', () => extractReferences(ast), new Set());
-  const metrics = step('metrics', () => calculateMetrics({ ast, content: scannedFile.content, path: scannedFile.path }), empty.metrics);
+  const collected = step('walk', () => collect(ast, { template, content }), null);
+  const metrics = step('metrics', () => calculateMetrics({ ast, content, collected }), empty.metrics);
+  const { functions, classes, calls, references } = collected ?? empty;
 
   const result = {
     ...base,

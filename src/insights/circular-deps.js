@@ -5,6 +5,8 @@ export function findCircularDependencies(graph) {
     if (edge.external) continue;
     // dynamic imports break the init-order cycle
     if (edge.type === 'dynamic') continue;
+    // types are erased, so they never take part in load order
+    if (edge.type === 'type') continue;
     if (!adj.has(edge.source)) adj.set(edge.source, []);
     adj.get(edge.source).push(edge.target);
   }

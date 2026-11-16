@@ -78,6 +78,7 @@ describe('import resolution', () => {
       'package.json': '{}',
       'src/lib/utils/index.js': "export * from './crypto';\nexport * from './time.js';\n",
       'src/lib/utils/time.js': 'export const now = 1;\n',
+      'src/routes/+page.ts': "import type { PageLoad } from './$types';\nexport const load: PageLoad = () => ({});\n",
       'src/app.js': "import './app.css';\nimport logo from './logo.svg';\nimport { now } from '$lib/utils';\nimport missing from '$lib/nope.js';\nexport default [logo, now, missing];\n",
       'src/app.css': 'body {}\n',
       'src/logo.svg': '<svg/>\n',
