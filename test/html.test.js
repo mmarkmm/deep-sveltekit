@@ -44,3 +44,19 @@ describe('html report', () => {
     assert.ok(html.includes('&lt;img src=x onerror=alert(1)&gt;'));
   });
 });
+
+describe('report page escaping', () => {
+  it('escapes quotes so a file name cannot leave an attribute', async () => {
+    const { readFile } = await import('node:fs/promises');
+    const src = await readFile(new URL('../src/output/template/app.js', import.meta.url), 'utf8');
+    const body = src.match(/function escapeHtml\(s\) \{[\s\S]*?\n  \}/)[0];
+    const escapeHtml = new Function(body + '\nreturn escapeHtml;')();
+
+    const name = 'lib/x" onmouseover="alert(1)" data-x=\'.js';
+    const attr = '<div data-insight-file="' + escapeHtml(name) + '" title=\'' + escapeHtml(name) + '\'>';
+    assert.equal(attr, '<div data-insight-file="lib/x&quot; onmouseover=&quot;alert(1)&quot; data-x=&#39;.js" title=\'lib/x&quot; onmouseover=&quot;alert(1)&quot; data-x=&#39;.js\'>');
+    assert.equal(escapeHtml('<a>&b'), '&lt;a&gt;&amp;b');
+    assert.equal(escapeHtml(12), '12');
+    assert.equal(escapeHtml(null), '');
+  });
+});
