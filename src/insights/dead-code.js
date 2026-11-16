@@ -35,6 +35,8 @@ export function createEntryContext(project) {
     routes: variants(kit.routes).map(v => (v === '.' ? '' : v + '/')),
     entryRe: new RegExp(`^(${patterns.join('|')})$`),
     rootPrefix: known ? toScan('.') : '.',
+    // the scanned folder as seen from the project root, '' when they are the same
+    scanPrefix: known ? relative(project.projectRoot, project.scanRoot).split(sep).join('/') : '',
     packageEntries: new Set(known ? project.entries.map(e => relative(project.scanRoot, e).split(sep).join('/')) : []),
   };
 }
@@ -51,7 +53,7 @@ export function isEntryPoint(filePath, ctx = createEntryContext()) {
   if (ctx.packageEntries.has(filePath)) return true;
 
   // tool configs and package scripts only count at the project root
-  const fromRoot = ctx.rootPrefix === '.' ? filePath : posix.relative(ctx.rootPrefix, filePath);
+  const fromRoot = posix.join(ctx.scanPrefix, filePath);
   if (dir === ctx.rootPrefix && TOOL_CONFIG.test(name)) return true;
   if (/^(bin|scripts|static)\//.test(fromRoot)) return true;
   if (/^(src\/)?(index|main|app|server)\.[cm]?[jt]s$/.test(fromRoot)) return true;

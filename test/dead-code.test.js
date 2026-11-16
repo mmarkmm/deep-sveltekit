@@ -1,6 +1,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { analyzeProject } from './helpers.js';
+import { join } from 'node:path';
+import { analyze } from '../src/index.js';
+import { analyzeProject, project } from './helpers.js';
 
 const KIT = { 'package.json': '{ "devDependencies": { "@sveltejs/kit": "^2.70.0" } }' };
 const dead = report => report.insights.deadExports.map(d => `${d.file}#${d.export}`).sort();
@@ -148,6 +150,25 @@ describe('entry points', () => {
       'lib/utils/index.js',
       'routes/x/helpers.js',
     ]);
+  });
+
+  it('reads entry names from the project root, not the working folder', async () => {
+    const dir = project({
+      'package.json': '{ "name": "p1" }',
+      'src/server.js': 'console.log(1);\n',
+      'src/hooks.server.js': 'export const handle = () => {};\n',
+      'src/lib/lost.js': 'export const lost = 1;\n',
+      'src/scripts/seed.js': 'console.log(2);\n',
+    });
+    const cwd = process.cwd();
+    try {
+      for (const where of [dir, join(dir, 'src'), cwd]) {
+        process.chdir(where);
+        assert.deepEqual(orphans(await analyze(join(dir, 'src'))), ['lib/lost.js', 'scripts/seed.js'], where);
+      }
+    } finally {
+      process.chdir(cwd);
+    }
   });
 
   it('reads moved folders from kit.files', async () => {
