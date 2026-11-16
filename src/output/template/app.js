@@ -1203,6 +1203,19 @@
     html += '</div>'; // health-details
     html += '</div>'; // health-row
 
+    var unparsed = ins.unparsedFiles || [];
+    if (unparsed.length > 0) {
+      html += insightSection('unparsed', 'Files With Errors', unparsed.length, 'error',
+        '<div class="insight-risk-desc">These files could not be fully analyzed, so their imports and exports may be missing from the other results.</div>' +
+        '<div class="insight-table">' +
+        unparsed.map(function (u) {
+          return '<div class="insight-table-row" data-insight-file="' + escapeHtml(u.file) + '">' +
+            '<span class="insight-col-file" title="' + escapeHtml(u.file) + '">' + escapeHtml(shortPath(u.file)) + (u.line ? ':' + u.line : '') + '</span>' +
+            '<span class="insight-col-export">' + escapeHtml(u.message || '') + '</span></div>';
+        }).join('') + '</div>'
+      );
+    }
+
     // Risk Hotspots — full width, above the grid
     html += insightSection('risk', 'Risk Hotspots', topRisk.length, 'error',
       topRisk.length === 0 ? '<div class="insight-empty">No files with both high complexity and high coupling.</div>' :

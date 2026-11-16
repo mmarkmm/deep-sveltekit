@@ -74,7 +74,7 @@ function walkForDynamicImports(ast) {
 
   function visit(node) {
     if (!node || typeof node !== 'object') return;
-    if (node.type === 'ImportExpression' && node.source?.type === 'Literal') {
+    if (node.type === 'ImportExpression' && typeof node.source?.value === 'string') {
       dynamicImports.push({
         source: node.source.value,
         isDynamic: true,

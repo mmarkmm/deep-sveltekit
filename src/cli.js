@@ -92,6 +92,16 @@ function openInBrowser(filePath) {
   });
 }
 
+function printUnparsed(unparsed) {
+  if (!unparsed.length) return;
+  process.stdout.write(`  ${c.yellow('skipped')} ${unparsed.length} file${unparsed.length === 1 ? '' : 's'} with errors (listed in the report)\n`);
+  for (const u of unparsed.slice(0, 5)) {
+    const where = u.line ? `${u.file}:${u.line}` : u.file;
+    process.stdout.write(`    ${c.dim(where)} ${u.message}\n`);
+  }
+  if (unparsed.length > 5) process.stdout.write(`    ${c.dim(`…and ${unparsed.length - 5} more`)}\n`);
+}
+
 export async function run(args) {
   const opts = parseArgs(args);
   const version = await getVersion();
@@ -125,6 +135,7 @@ export async function run(args) {
     process.stdout.write(` ${c.yellow(`[${stats.parseErrors} parse errors]`)}`);
   }
   process.stdout.write('\n');
+  printUnparsed(insights.unparsedFiles);
   process.stdout.write(`  ${c.green('framework')} ${reportData.meta.framework}\n`);
   if (routes.length > 0) {
     process.stdout.write(`  ${c.green('routes')} ${routes.length}\n`);

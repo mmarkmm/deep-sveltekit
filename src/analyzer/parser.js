@@ -14,10 +14,11 @@ const ACORN_OPTIONS = {
 };
 
 function tryParse(code) {
-  try { return jsxParser.parse(code, { ...ACORN_OPTIONS, sourceType: 'module' }); } catch {}
-  try { return acorn.parse(code, { ...ACORN_OPTIONS, sourceType: 'module' }); } catch {}
-  try { return acorn.parse(code, { ...ACORN_OPTIONS, sourceType: 'script' }); } catch {}
-  return null;
+  let error;
+  try { return { ast: jsxParser.parse(code, { ...ACORN_OPTIONS, sourceType: 'module' }) }; } catch (e) { error = e; }
+  try { return { ast: acorn.parse(code, { ...ACORN_OPTIONS, sourceType: 'module' }) }; } catch {}
+  try { return { ast: acorn.parse(code, { ...ACORN_OPTIONS, sourceType: 'script' }) }; } catch {}
+  return { ast: null, error };
 }
 
 export function extractSvelteScript(content) {
@@ -64,8 +65,13 @@ export function stripTypeAnnotations(content) {
 const SVELTE5_RUNE_DECLARATIONS = 'const $state=0,$derived=0,$effect=0,$props=0,$bindable=0,$inspect=0;\n';
 
 export function parseFile(content, filePath) {
+  return parseSource(content, filePath).ast;
+}
+
+// Returns { ast, error }. A null ast without an error means there is nothing to analyze.
+export function parseSource(content, filePath) {
   // .d.ts files are ambient type declarations — no runtime code to analyze
-  if (filePath.endsWith('.d.ts')) return null;
+  if (filePath.endsWith('.d.ts')) return { ast: null };
 
   let code = content;
   const ext = filePath.split('.').pop();
@@ -74,7 +80,7 @@ export function parseFile(content, filePath) {
   if (ext === 'svelte') {
     isSvelteTS = /<script[^>]*lang=["']ts["']/.test(content);
     code = extractSvelteScript(content);
-    if (!code.trim()) return null;
+    if (!code.trim()) return { ast: null };
     code = SVELTE5_RUNE_DECLARATIONS + code;
   }
 

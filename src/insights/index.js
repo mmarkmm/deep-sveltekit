@@ -14,7 +14,12 @@ export function runInsights(graph, analyzedFiles, routes = [], framework = 'gene
     ? analyzeOrganization(analyzedFiles, routes, framework)
     : null;
 
+  const unparsedFiles = analyzedFiles
+    .filter(f => f.error)
+    .map(f => ({ file: f.path, ...f.error }));
+
   return {
+    unparsedFiles,
     circular,
     deadExports,
     orphans,

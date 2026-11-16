@@ -60,7 +60,7 @@ function resolveCallee(node) {
     } else if (current.type === 'CallExpression') {
       // chained call like foo().bar()
       const inner = resolveCallee(current.callee);
-      parts.unshift(inner.name + '()');
+      parts.unshift((inner?.name ?? '[expression]') + '()');
       return { name: parts.join('.'), type: 'chained' };
     }
 

@@ -1,9 +1,18 @@
-import { parseFile } from './parser.js';
+import { parseSource } from './parser.js';
 import { extractModuleInfo } from './module-analyzer.js';
 import { extractFunctions } from './function-analyzer.js';
 import { extractCalls, extractReferences } from './call-analyzer.js';
 import { calculateMetrics } from '../graph/metrics.js';
 import { dirname } from 'path';
+
+function describeError(stage, err) {
+  return {
+    stage,
+    message: String(err?.message ?? err).replace(/\s*\(\d+:\d+\)$/, ''),
+    line: err?.loc?.line ?? null,
+    column: err?.loc?.column ?? null,
+  };
+}
 
 export function analyzeFile(scannedFile) {
   const base = {
@@ -13,31 +22,48 @@ export function analyzeFile(scannedFile) {
     lines: scannedFile.lines,
     size: scannedFile.size,
   };
+  const empty = {
+    imports: [],
+    exports: [],
+    functions: [],
+    classes: [],
+    calls: [],
+    references: new Set(),
+    metrics: { complexity: 0, maintainability: 0, functionComplexity: [], linesOfCode: scannedFile.lines, linesOfLogic: 0 },
+  };
 
-  // .d.ts and empty svelte scripts return null — not a parse error
-  const isTypeOnly = scannedFile.path.endsWith('.d.ts');
-  const ast = parseFile(scannedFile.content, scannedFile.path);
-
-  if (!ast) {
-    return {
-      ...base,
-      imports: [],
-      exports: [],
-      functions: [],
-      classes: [],
-      calls: [],
-      metrics: { complexity: 0, maintainability: 0, functionComplexity: [], linesOfCode: scannedFile.lines, linesOfLogic: 0 },
-      parseError: !isTypeOnly
-    };
+  let parsed;
+  try {
+    parsed = parseSource(scannedFile.content, scannedFile.path);
+  } catch (err) {
+    parsed = { ast: null, error: err };
   }
 
-  const moduleInfo = extractModuleInfo(ast);
-  const { functions, classes } = extractFunctions(ast, scannedFile.content);
-  const calls = extractCalls(ast);
-  const references = extractReferences(ast);
-  const metrics = calculateMetrics({ ast, content: scannedFile.content, path: scannedFile.path });
+  if (!parsed.ast) {
+    const result = { ...base, ...empty, parseError: !!parsed.error };
+    if (parsed.error) result.error = describeError('parse', parsed.error);
+    return result;
+  }
 
-  return {
+  // Each step runs on its own so a walker bug in one keeps the others' results.
+  let error;
+  const step = (stage, fn, fallback) => {
+    try {
+      return fn();
+    } catch (err) {
+      error ??= describeError(stage, err);
+      return fallback;
+    }
+  };
+
+  const { ast } = parsed;
+  const moduleInfo = step('modules', () => extractModuleInfo(ast), { imports: [], exports: [] });
+  const { functions, classes } = step('functions', () => extractFunctions(ast, scannedFile.content), { functions: [], classes: [] });
+  const calls = step('calls', () => extractCalls(ast), []);
+  const references = step('references', () => extractReferences(ast), new Set());
+  const metrics = step('metrics', () => calculateMetrics({ ast, content: scannedFile.content, path: scannedFile.path }), empty.metrics);
+
+  const result = {
     ...base,
     imports: moduleInfo.imports,
     exports: moduleInfo.exports,
@@ -46,8 +72,10 @@ export function analyzeFile(scannedFile) {
     calls,
     references,
     metrics,
-    parseError: false
+    parseError: false,
   };
+  if (error) result.error = error;
+  return result;
 }
 
 export function analyzeAll(files) {
