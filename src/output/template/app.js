@@ -1459,6 +1459,18 @@
         }).join('') + '</div>'
     );
 
+    var unresolved = ins.unresolvedImports || [];
+    html += insightSection('unresolved', 'Broken Imports', unresolved.length, 'error',
+      unresolved.length === 0 ? '<div class="insight-empty">Every local import points at a file.</div>' :
+        '<div class="insight-risk-desc">Local imports that point at a file that does not exist.</div>' +
+        '<div class="insight-table"><div class="insight-table-head"><span class="insight-col-export">Import</span><span class="insight-col-file">File</span></div>' +
+        unresolved.map(function (u) {
+          return '<div class="insight-table-row" data-insight-file="' + escapeHtml(u.file) + '">' +
+            '<span class="insight-col-export" style="color:var(--error)">' + escapeHtml(u.source) + '</span>' +
+            '<span class="insight-col-file" title="' + escapeHtml(u.file) + '">' + escapeHtml(shortPath(u.file)) + (u.line ? ':' + u.line : '') + '</span></div>';
+        }).join('') + '</div>'
+    );
+
     // Orphan Files (compact list)
     html += insightSection('orphans', 'Orphan Files', orphans.length, 'info',
       orphans.length === 0 ? '<div class="insight-empty">None found.</div>' :
