@@ -1,9 +1,10 @@
-import { writeFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { dirname, resolve } from 'node:path';
 import { analyze, getVersion } from './index.js';
 import { generateHTML } from './output/html.js';
 import { writeJSON } from './output/json.js';
-import { exec } from 'child_process';
+import { spawn } from 'node:child_process';
+import { parseArgs as parseCliArgs } from 'node:util';
 
 const c = {
   bold: s => `\x1b[1m${s}\x1b[0m`,
@@ -15,50 +16,43 @@ const c = {
   reset: '\x1b[0m'
 };
 
-function parseArgs(args) {
-  const opts = {
-    directory: null,
-    output: 'deep-sveltekit-report.html',
-    format: 'html',
-    framework: null,
-    depth: undefined,
-    open: true,
-    version: false,
-    help: false
+const FORMATS = ['html', 'json'];
+
+export function parseArgs(args) {
+  const { values, positionals } = parseCliArgs({
+    args,
+    allowPositionals: true,
+    options: {
+      output: { type: 'string', short: 'o' },
+      format: { type: 'string', short: 'f', default: 'html' },
+      framework: { type: 'string' },
+      depth: { type: 'string' },
+      'no-open': { type: 'boolean', default: false },
+      version: { type: 'boolean', short: 'v', default: false },
+      help: { type: 'boolean', short: 'h', default: false },
+    },
+  });
+
+  if (!FORMATS.includes(values.format)) {
+    throw new Error(`--format must be one of ${FORMATS.join(', ')}, got "${values.format}"`);
+  }
+  let depth;
+  if (values.depth !== undefined) {
+    depth = Number(values.depth);
+    if (!Number.isInteger(depth) || depth < 0) throw new Error(`--depth needs a whole number, got "${values.depth}"`);
+  }
+  if (positionals.length > 1) throw new Error(`expected one directory, got ${positionals.join(' ')}`);
+
+  return {
+    directory: positionals[0] ?? null,
+    output: values.output ?? `deep-sveltekit-report.${values.format}`,
+    format: values.format,
+    framework: values.framework ?? null,
+    depth,
+    open: !values['no-open'],
+    version: values.version,
+    help: values.help,
   };
-
-  let i = 0;
-  while (i < args.length) {
-    const arg = args[i];
-
-    if (arg === '-h' || arg === '--help') { opts.help = true; i++; continue; }
-    if (arg === '-v' || arg === '--version') { opts.version = true; i++; continue; }
-    if (arg === '--no-open') { opts.open = false; i++; continue; }
-
-    if ((arg === '-o' || arg === '--output') && args[i + 1]) {
-      opts.output = args[++i]; i++; continue;
-    }
-    if ((arg === '-f' || arg === '--format') && args[i + 1]) {
-      opts.format = args[++i]; i++; continue;
-    }
-    if (arg === '--framework' && args[i + 1]) {
-      opts.framework = args[++i]; i++; continue;
-    }
-    if (arg === '--depth' && args[i + 1]) {
-      opts.depth = parseInt(args[++i], 10); i++; continue;
-    }
-
-    if (!arg.startsWith('-')) {
-      opts.directory = arg;
-    }
-    i++;
-  }
-
-  if (opts.format === 'json' && opts.output === 'deep-sveltekit-report.html') {
-    opts.output = 'deep-sveltekit-report.json';
-  }
-
-  return opts;
 }
 
 function printHelp(version) {
@@ -69,8 +63,9 @@ ${c.bold('Usage:')}
   deep-sveltekit <directory> [options]
 
 ${c.bold('Options:')}
-  -o, --output <file>     Output file path ${c.dim('(default: deep-sveltekit-report.html)')}
+  -o, --output <file>     Output file path ${c.dim('(default: deep-sveltekit-report.<format>)')}
   -f, --format <type>     Output format: html, json ${c.dim('(default: html)')}
+  --framework <name>      Skip detection: sveltekit, svelte or generic
   --depth <n>             Max directory depth
   --no-open               Don't open report in browser
   -v, --version           Show version
@@ -83,13 +78,15 @@ ${c.bold('Examples:')}
 `);
 }
 
-function openInBrowser(filePath) {
-  const cmd = process.platform === 'darwin' ? 'open' :
-    process.platform === 'win32' ? 'start' : 'xdg-open';
+export function openInBrowser(filePath, run = spawn) {
+  const [cmd, ...args] = process.platform === 'darwin' ? ['open']
+    : process.platform === 'win32' ? ['cmd', '/c', 'start', '""']
+    : ['xdg-open'];
 
-  exec(`${cmd} "${filePath}"`, () => {
-    // ignore errors, not critical
-  });
+  // the path goes in as an argument, never through a shell
+  const child = run(cmd, [...args, filePath], { stdio: 'ignore', detached: true });
+  child.on('error', () => {});
+  child.unref();
 }
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -103,6 +100,7 @@ function printUnparsed(unparsed) {
   }
   if (unparsed.length > 5) process.stdout.write(`    ${c.dim(`…and ${unparsed.length - 5} more`)}\n`);
 }
+
 
 export async function run(args) {
   const opts = parseArgs(args);
@@ -146,6 +144,7 @@ export async function run(args) {
   process.stdout.write(`  ${c.green('graph')} ${graph.nodes.length} nodes, ${graph.edges.length} edges\n`);
 
   const outputPath = resolve(opts.output);
+  await mkdir(dirname(outputPath), { recursive: true });
   if (opts.format === 'json') {
     await writeJSON(reportData, outputPath);
   } else {
