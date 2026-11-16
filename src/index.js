@@ -7,9 +7,8 @@ export { runInsights } from './insights/index.js';
 export { generateHTML } from './output/html.js';
 export { generateJSON, writeJSON } from './output/json.js';
 
-import { readFileSync } from 'fs';
-import { fileURLToPath } from 'url';
-import { dirname, join } from 'path';
+import { readFile } from 'node:fs/promises';
+import { basename, resolve } from 'node:path';
 import { scanDirectory } from './scanner.js';
 import { analyzeAll } from './analyzer/index.js';
 import { detectFramework } from './frameworks/detect.js';
@@ -17,28 +16,32 @@ import { analyzeSvelteKitRoutes } from './frameworks/sveltekit.js';
 import { buildGraph } from './graph/builder.js';
 import { runInsights } from './insights/index.js';
 
-export async function analyze(directory, options = {}) {
-  const files = await scanDirectory(directory, { depth: options.depth });
-  const analyzed = analyzeAll(files);
-  const frameworkInfo = await detectFramework(directory, files);
-  const framework = frameworkInfo.name;
-
-  let routes = [];
-  if (framework === 'sveltekit') {
-    routes = analyzeSvelteKitRoutes(files, analyzed);
+export async function getVersion() {
+  try {
+    const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf-8'));
+    return pkg.version;
+  } catch {
+    return '0.0.0';
   }
+}
 
-  const graph = buildGraph(analyzed, { rootDir: directory });
+export async function analyze(directory, options = {}) {
+  const rootDir = resolve(directory);
+  const files = await scanDirectory(rootDir, { depth: options.depth });
+  const analyzed = analyzeAll(files);
+  const framework = options.framework || (await detectFramework(rootDir, files)).name;
+
+  const routes = framework === 'sveltekit' ? analyzeSvelteKitRoutes(files, analyzed) : [];
+  const graph = buildGraph(analyzed, { rootDir });
   const insights = runInsights(graph, analyzed, routes, framework);
-  const totalFunctions = analyzed.reduce((sum, f) => sum + f.functions.length, 0);
 
   return {
     meta: {
-      name: directory.split('/').pop(),
-      root: directory,
-      version: (() => { try { const p = join(dirname(fileURLToPath(import.meta.url)), '..', 'package.json'); return JSON.parse(readFileSync(p, 'utf-8')).version; } catch(e) { return '1.0.0'; } })(),
+      name: basename(rootDir),
+      root: rootDir,
       framework,
       generatedAt: new Date().toISOString(),
+      version: await getVersion(),
     },
     files: analyzed,
     graph,
@@ -46,7 +49,7 @@ export async function analyze(directory, options = {}) {
     insights,
     stats: {
       totalFiles: analyzed.length,
-      totalFunctions,
+      totalFunctions: analyzed.reduce((sum, f) => sum + f.functions.length, 0),
       totalDependencies: graph.edges.length,
       totalExports: analyzed.reduce((sum, f) => sum + f.exports.length, 0),
       parseErrors: analyzed.filter(f => f.parseError).length,

@@ -1,11 +1,6 @@
-import { readFile } from 'fs/promises';
-import { resolve } from 'path';
-import { scanDirectory } from './scanner.js';
-import { analyzeAll } from './analyzer/index.js';
-import { detectFramework } from './frameworks/detect.js';
-import { buildGraph } from './graph/builder.js';
-import { runInsights } from './insights/index.js';
-import { analyzeSvelteKitRoutes } from './frameworks/sveltekit.js';
+import { writeFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { analyze, getVersion } from './index.js';
 import { generateHTML } from './output/html.js';
 import { writeJSON } from './output/json.js';
 import { exec } from 'child_process';
@@ -66,16 +61,6 @@ function parseArgs(args) {
   return opts;
 }
 
-async function getVersion() {
-  try {
-    const pkgPath = new URL('../package.json', import.meta.url);
-    const pkg = JSON.parse(await readFile(pkgPath, 'utf-8'));
-    return pkg.version;
-  } catch {
-    return '0.0.0';
-  }
-}
-
 function printHelp(version) {
   process.stdout.write(`
 ${c.bold(`deep-sveltekit v${version}`)} - Static analysis for SvelteKit
@@ -121,99 +106,46 @@ export async function run(args) {
     return;
   }
 
-  const directory = opts.directory || '.';
-  const rootDir = resolve(directory);
+  const rootDir = resolve(opts.directory || '.');
 
   process.stdout.write(`\n${c.bold(`deep-sveltekit v${version}`)}\n`);
   process.stdout.write(`${c.dim('Scanning')} ${rootDir}\n\n`);
 
-  // scan
-  const files = await scanDirectory(rootDir, { depth: opts.depth });
-  process.stdout.write(`  ${c.green('found')} ${files.length} files\n`);
+  const reportData = await analyze(rootDir, { depth: opts.depth, framework: opts.framework });
+  const { stats, graph, routes, insights } = reportData;
 
-  if (files.length === 0) {
+  process.stdout.write(`  ${c.green('found')} ${stats.totalFiles} files\n`);
+  if (stats.totalFiles === 0) {
     process.stdout.write(`\n${c.yellow('No supported files found.')} Check the directory path.\n`);
     return;
   }
 
-  // analyze
-  const analyzed = analyzeAll(files);
-  const parseErrors = analyzed.filter(f => f.parseError).length;
-  const totalFunctions = analyzed.reduce((sum, f) => sum + f.functions.length, 0);
-  process.stdout.write(`  ${c.green('analyzed')} ${analyzed.length} files (${totalFunctions} functions)`);
-  if (parseErrors > 0) {
-    process.stdout.write(` ${c.yellow(`[${parseErrors} parse errors]`)}`);
+  process.stdout.write(`  ${c.green('analyzed')} ${stats.totalFiles} files (${stats.totalFunctions} functions)`);
+  if (stats.parseErrors > 0) {
+    process.stdout.write(` ${c.yellow(`[${stats.parseErrors} parse errors]`)}`);
   }
   process.stdout.write('\n');
-
-  // detect framework
-  let frameworkInfo;
-  if (opts.framework) {
-    frameworkInfo = { name: opts.framework };
-  } else {
-    frameworkInfo = await detectFramework(rootDir, files);
-  }
-  const framework = frameworkInfo.name;
-  process.stdout.write(`  ${c.green('framework')} ${framework}\n`);
-
-  // extract routes (SvelteKit file-based routing)
-  let routes = [];
-  if (framework === 'sveltekit') {
-    routes = analyzeSvelteKitRoutes(files, analyzed);
-  }
+  process.stdout.write(`  ${c.green('framework')} ${reportData.meta.framework}\n`);
   if (routes.length > 0) {
     process.stdout.write(`  ${c.green('routes')} ${routes.length}\n`);
   }
-
-  // build graph
-  const graph = buildGraph(analyzed, { rootDir });
   process.stdout.write(`  ${c.green('graph')} ${graph.nodes.length} nodes, ${graph.edges.length} edges\n`);
 
-  // insights
-  const insights = runInsights(graph, analyzed, routes, framework);
-
-  // build report data
-  const reportData = {
-    meta: {
-      name: rootDir.split('/').pop(),
-      root: rootDir,
-      framework,
-      generatedAt: new Date().toISOString(),
-      version
-    },
-    files: analyzed,
-    graph,
-    routes,
-    insights,
-    stats: {
-      totalFiles: analyzed.length,
-      totalFunctions,
-      totalDependencies: graph.edges.length,
-      totalExports: analyzed.reduce((sum, f) => sum + f.exports.length, 0),
-      parseErrors
-    }
-  };
-
-  // output
   const outputPath = resolve(opts.output);
   if (opts.format === 'json') {
     await writeJSON(reportData, outputPath);
   } else {
-    const html = await generateHTML(reportData);
-    const { writeFile } = await import('fs/promises');
-    await writeFile(outputPath, html, 'utf-8');
+    await writeFile(outputPath, await generateHTML(reportData), 'utf-8');
   }
 
-  // summary
   process.stdout.write(`\n${c.bold('Summary:')}\n`);
-  process.stdout.write(`  Files:        ${analyzed.length}\n`);
-  process.stdout.write(`  Functions:    ${totalFunctions}\n`);
+  process.stdout.write(`  Files:        ${stats.totalFiles}\n`);
+  process.stdout.write(`  Functions:    ${stats.totalFunctions}\n`);
   process.stdout.write(`  Dependencies: ${graph.edges.length}\n`);
   process.stdout.write(`  Circular:     ${insights.circular.length}\n`);
   process.stdout.write(`  Orphans:      ${insights.orphans.length}\n`);
   process.stdout.write(`\n  ${c.cyan('report')} ${outputPath}\n\n`);
 
-  // open
   if (opts.open && opts.format === 'html') {
     openInBrowser(outputPath);
   }
