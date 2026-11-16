@@ -1,5 +1,5 @@
 import { readdir, readFile, stat } from 'fs/promises';
-import { join, relative, extname, resolve } from 'path';
+import { join, relative, extname, resolve, sep } from 'path';
 
 const SUPPORTED_EXTENSIONS = new Set(['.js', '.mjs', '.cjs', '.ts', '.tsx', '.jsx', '.svelte']);
 
@@ -94,7 +94,7 @@ async function walkDirectory(dir, rootDir, ignorePatterns, maxDepth, currentDept
 
   for (const entry of entries) {
     const fullPath = join(dir, entry.name);
-    const relPath = relative(rootDir, fullPath);
+    const relPath = relative(rootDir, fullPath).split(sep).join('/');
 
     if (shouldIgnore(relPath, entry.name, ignorePatterns)) continue;
 

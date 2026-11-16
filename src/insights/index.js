@@ -18,8 +18,13 @@ export function runInsights(graph, analyzedFiles, routes = [], framework = 'gene
     .filter(f => f.error)
     .map(f => ({ file: f.path, ...f.error }));
 
+  const unresolvedImports = graph.edges
+    .filter(e => e.unresolved)
+    .map(e => ({ file: e.source, source: e.importSource, line: e.line }));
+
   return {
     unparsedFiles,
+    unresolvedImports,
     circular,
     deadExports,
     orphans,

@@ -6,6 +6,7 @@ export { buildGraph } from './graph/builder.js';
 export { runInsights } from './insights/index.js';
 export { generateHTML } from './output/html.js';
 export { generateJSON, writeJSON } from './output/json.js';
+export { loadProject } from './project.js';
 
 import { readFile } from 'node:fs/promises';
 import { basename, resolve } from 'node:path';
@@ -15,6 +16,7 @@ import { detectFramework } from './frameworks/detect.js';
 import { analyzeSvelteKitRoutes } from './frameworks/sveltekit.js';
 import { buildGraph } from './graph/builder.js';
 import { runInsights } from './insights/index.js';
+import { loadProject } from './project.js';
 
 export async function getVersion() {
   try {
@@ -32,7 +34,8 @@ export async function analyze(directory, options = {}) {
   const framework = options.framework || (await detectFramework(rootDir, files)).name;
 
   const routes = framework === 'sveltekit' ? analyzeSvelteKitRoutes(files, analyzed) : [];
-  const graph = buildGraph(analyzed, { rootDir });
+  const project = await loadProject(rootDir);
+  const graph = buildGraph(analyzed, { rootDir, project });
   const insights = runInsights(graph, analyzed, routes, framework);
 
   return {
