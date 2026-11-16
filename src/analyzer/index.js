@@ -1,7 +1,7 @@
 import { parseSource } from './parser.js';
 import { extractModuleInfo } from './module-analyzer.js';
 import { collect } from './collect.js';
-import { createTokenSink } from './token-analyzer.js';
+import { createTokenSink, importRanges } from './token-analyzer.js';
 import { calculateMetrics } from '../graph/metrics.js';
 import { dirname } from 'path';
 
@@ -78,7 +78,7 @@ export function analyzeFile(scannedFile, { tokenTable } = {}) {
     parseError: false,
   };
   if (error) result.error = error;
-  if (sink) Object.defineProperty(result, 'tokens', { value: sink.finish(), enumerable: false });
+  if (sink) Object.defineProperty(result, 'tokens', { value: sink.finish(importRanges(ast)), enumerable: false });
   return result;
 }
 

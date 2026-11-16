@@ -65,6 +65,16 @@ describe('duplicated code', () => {
     assert.deepEqual(report.insights.duplicates.groups, []);
   });
 
+  it('does not count import lines as part of a copy', async () => {
+    const page = (prefix, extra) => Array.from({ length: 12 }, (_, i) => `import { ${prefix}${i} } from '$lib/${prefix}/${i}.js';`).join('\n')
+      + '\nlet { data } = $props();\nconst currentUser = $derived(data.currentUser);\nconst isAdmin = $derived(data.user?.role === \'admin\');\n' + extra + '\n';
+    const report = await analyzeProject({
+      'a.js': page('alpha', 'export const a = currentUser.id + alpha0;'),
+      'b.js': page('beta', 'export function b() { return [currentUser, beta1]; }'),
+    });
+    assert.deepEqual(report.insights.duplicates.groups, []);
+  });
+
   it('marks copies that only live in tests', async () => {
     const report = await analyzeProject({
       'a.test.js': body('t1', 'a', 'b', 'c') + '\n',

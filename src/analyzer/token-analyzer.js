@@ -37,8 +37,7 @@ function normalize(token) {
     case 'regexp':
       return ['R', false];
   }
-  // import lists look alike everywhere and carry no logic
-  if (type.keyword) return [type.keyword, type.keyword !== 'import'];
+  if (type.keyword) return [type.keyword, true];
   const text = typeof token.value === 'string' ? token.value : type.label;
   return [text, CODE_PUNCTUATION.has(text)];
 }
@@ -46,6 +45,7 @@ function normalize(token) {
 export function createTokenSink(table) {
   let ids = new Uint32Array(256);
   let lines = new Uint32Array(256);
+  let starts = new Uint32Array(256);
   let length = 0;
 
   return {
@@ -59,14 +59,42 @@ export function createTokenSink(table) {
         };
         ids = grow(ids);
         lines = grow(lines);
+        starts = grow(starts);
       }
       const [text, isCode] = normalize(token);
       ids[length] = table.idOf(text, isCode);
       lines[length] = token.loc?.start.line ?? 0;
+      starts[length] = token.start;
       length++;
     },
-    finish() {
-      return { ids: ids.slice(0, length), lines: lines.slice(0, length) };
+    // `skip` holds sorted [start, end) offsets whose tokens are left out
+    finish(skip = []) {
+      if (!skip.length) return { ids: ids.slice(0, length), lines: lines.slice(0, length) };
+      const keepIds = new Uint32Array(length);
+      const keepLines = new Uint32Array(length);
+      let kept = 0;
+      let r = 0;
+      for (let i = 0; i < length; i++) {
+        while (r < skip.length && skip[r][1] <= starts[i]) r++;
+        if (r < skip.length && starts[i] >= skip[r][0]) continue;
+        keepIds[kept] = ids[i];
+        keepLines[kept] = lines[i];
+        kept++;
+      }
+      return { ids: keepIds.slice(0, kept), lines: keepLines.slice(0, kept) };
     },
   };
+}
+
+const IMPORT_LIKE = new Set(['ImportDeclaration', 'TSImportEqualsDeclaration', 'ExportAllDeclaration']);
+
+// Import lists and re-exports look alike everywhere and carry no logic.
+export function importRanges(ast) {
+  const ranges = [];
+  for (const node of ast?.body ?? []) {
+    if (IMPORT_LIKE.has(node.type) || (node.type === 'ExportNamedDeclaration' && node.source)) {
+      ranges.push([node.start, node.end]);
+    }
+  }
+  return ranges.sort((a, b) => a[0] - b[0]);
 }
