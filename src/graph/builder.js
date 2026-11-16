@@ -203,6 +203,8 @@ export function buildGraph(analyzedFiles, options = {}) {
         edge.importSource = imp.source;
       }
       if (outside) edge.outside = true;
+      if (imp.exportAll) edge.exportAll = imp.exportAll;
+      if (imp.namesUnknown) edge.namesUnknown = true;
       edges.push(edge);
     }
   }

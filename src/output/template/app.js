@@ -1296,9 +1296,40 @@
           var filePath = d.file || d.path || '';
           var exportName = d.name || d.export || '';
           var line = d.line || '';
+          var mark = d.uncertain ? ' <span style="color:var(--text-muted)" title="The file is also loaded with import() in a way we cannot follow, so this one may be in use">?</span>' : '';
           return '<div class="insight-table-row" data-insight-file="' + escapeHtml(filePath) + '">' +
-            '<span class="insight-col-export">' + escapeHtml(exportName) + '</span>' +
+            '<span class="insight-col-export">' + escapeHtml(exportName) + mark + '</span>' +
             '<span class="insight-col-file" title="' + escapeHtml(filePath) + '">' + escapeHtml(shortPath(filePath)) + (line ? ':' + line : '') + '</span></div>';
+        }).join('') + '</div>'
+    );
+
+    var testOnlyExports = ins.testOnlyExports || [];
+    var testOnlyFiles = ins.testOnlyFiles || [];
+    html += insightSection('testOnly', 'Used Only by Tests', testOnlyFiles.length + testOnlyExports.length, 'info',
+      testOnlyFiles.length + testOnlyExports.length === 0 ? '<div class="insight-empty">None found.</div>' :
+        '<div class="insight-risk-desc">Production code never uses these; only tests keep them alive.</div>' +
+        '<div class="insight-table"><div class="insight-table-head"><span class="insight-col-export">Export</span><span class="insight-col-file">File</span></div>' +
+        testOnlyFiles.map(function (f) {
+          return '<div class="insight-table-row" data-insight-file="' + escapeHtml(f.file) + '">' +
+            '<span class="insight-col-export" style="color:var(--text-muted)">whole file</span>' +
+            '<span class="insight-col-file" title="' + escapeHtml(f.file) + '">' + escapeHtml(shortPath(f.file)) + '</span></div>';
+        }).join('') +
+        testOnlyExports.map(function (d) {
+          return '<div class="insight-table-row" data-insight-file="' + escapeHtml(d.file) + '">' +
+            '<span class="insight-col-export">' + escapeHtml(d.export) + (d.uncertain ? ' ?' : '') + '</span>' +
+            '<span class="insight-col-file" title="' + escapeHtml(d.file) + '">' + escapeHtml(shortPath(d.file)) + (d.line ? ':' + d.line : '') + '</span></div>';
+        }).join('') + '</div>'
+    );
+
+    var localOnly = ins.localOnlyExports || [];
+    html += insightSection('localOnly', 'Exported but Used Only in Its File', localOnly.length, 'info',
+      localOnly.length === 0 ? '<div class="insight-empty">None found.</div>' :
+        '<div class="insight-risk-desc">No other file imports these. The <code>export</code> keyword can go.</div>' +
+        '<div class="insight-table"><div class="insight-table-head"><span class="insight-col-export">Export</span><span class="insight-col-file">File</span></div>' +
+        localOnly.map(function (d) {
+          return '<div class="insight-table-row" data-insight-file="' + escapeHtml(d.file) + '">' +
+            '<span class="insight-col-export">' + escapeHtml(d.export) + '</span>' +
+            '<span class="insight-col-file" title="' + escapeHtml(d.file) + '">' + escapeHtml(shortPath(d.file)) + (d.line ? ':' + d.line : '') + '</span></div>';
         }).join('') + '</div>'
     );
 

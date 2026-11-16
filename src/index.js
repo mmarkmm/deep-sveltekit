@@ -36,7 +36,7 @@ export async function analyze(directory, options = {}) {
   const routes = framework === 'sveltekit' ? analyzeSvelteKitRoutes(files, analyzed) : [];
   const project = await loadProject(rootDir);
   const graph = buildGraph(analyzed, { rootDir, project });
-  const insights = runInsights(graph, analyzed, routes, framework);
+  const insights = runInsights(graph, analyzed, routes, framework, project);
 
   return {
     meta: {

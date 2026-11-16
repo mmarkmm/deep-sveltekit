@@ -1,13 +1,14 @@
 import { findCircularDependencies } from './circular-deps.js';
-import { findDeadExports, findOrphanFiles } from './dead-code.js';
+import { createEntryContext, findDeadExports, findOrphanFiles } from './dead-code.js';
 import { findComplexityIssues } from './complexity.js';
 import { analyzeCoupling } from './coupling.js';
 import { analyzeOrganization } from './organization.js';
 
-export function runInsights(graph, analyzedFiles, routes = [], framework = 'generic') {
+export function runInsights(graph, analyzedFiles, routes = [], framework = 'generic', project = null) {
+  const entries = createEntryContext(project);
   const circular = findCircularDependencies(graph);
-  const { deadExports } = findDeadExports(graph, analyzedFiles);
-  const orphans = findOrphanFiles(graph, analyzedFiles, routes);
+  const { deadExports, testOnlyExports, localOnlyExports } = findDeadExports(graph, analyzedFiles, entries);
+  const { orphans, testOnlyFiles } = findOrphanFiles(graph, analyzedFiles, routes, entries);
   const complexFiles = findComplexityIssues(analyzedFiles);
   const couplingIssues = analyzeCoupling(graph);
   const organization = framework === 'sveltekit'
@@ -27,7 +28,10 @@ export function runInsights(graph, analyzedFiles, routes = [], framework = 'gene
     unresolvedImports,
     circular,
     deadExports,
+    testOnlyExports,
+    localOnlyExports,
     orphans,
+    testOnlyFiles,
     complexFiles: complexFiles.complexFiles,
     couplingIssues: couplingIssues.highCoupling,
     organization,

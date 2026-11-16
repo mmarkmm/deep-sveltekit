@@ -57,7 +57,7 @@ export function analyzeFile(scannedFile) {
 
   const { ast, template } = parsed;
   const content = scannedFile.content;
-  const moduleInfo = step('modules', () => extractModuleInfo(ast), { imports: [], exports: [] });
+  const moduleInfo = step('modules', () => extractModuleInfo(ast, template), { imports: [], exports: [] });
   const collected = step('walk', () => collect(ast, { template, content }), null);
   const metrics = step('metrics', () => calculateMetrics({ ast, content, collected }), empty.metrics);
   const { functions, classes, calls, references } = collected ?? empty;

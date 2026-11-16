@@ -92,9 +92,11 @@ function openInBrowser(filePath) {
   });
 }
 
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
 function printUnparsed(unparsed) {
   if (!unparsed.length) return;
-  process.stdout.write(`  ${c.yellow('skipped')} ${unparsed.length} file${unparsed.length === 1 ? '' : 's'} with errors (listed in the report)\n`);
+  process.stdout.write(`  ${c.yellow('skipped')} ${plural(unparsed.length, 'file')} with errors (listed in the report)\n`);
   for (const u of unparsed.slice(0, 5)) {
     const where = u.line ? `${u.file}:${u.line}` : u.file;
     process.stdout.write(`    ${c.dim(where)} ${u.message}\n`);
@@ -155,6 +157,11 @@ export async function run(args) {
   process.stdout.write(`  Dependencies: ${graph.edges.length}\n`);
   process.stdout.write(`  Circular:     ${insights.circular.length}\n`);
   process.stdout.write(`  Orphans:      ${insights.orphans.length}\n`);
+  process.stdout.write(`  Dead exports: ${insights.deadExports.length}\n`);
+  process.stdout.write(`  Test-only:    ${plural(insights.testOnlyFiles.length, 'file')}, ${plural(insights.testOnlyExports.length, 'export')}\n`);
+  if (insights.unresolvedImports.length) {
+    process.stdout.write(`  ${c.red('Broken imports:')} ${insights.unresolvedImports.length}\n`);
+  }
   process.stdout.write(`\n  ${c.cyan('report')} ${outputPath}\n\n`);
 
   if (opts.open && opts.format === 'html') {
