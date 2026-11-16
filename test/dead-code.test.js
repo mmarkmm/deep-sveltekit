@@ -92,6 +92,39 @@ describe('dead exports', () => {
   });
 });
 
+describe('import.meta.glob', () => {
+  it('treats files matched by a glob as imported', async () => {
+    const report = await analyzeProject({
+      ...KIT,
+      'src/lib/posts/a.js': 'export const title = 1;\nexport default 1;\n',
+      'src/lib/posts/b.js': 'export const title = 2;\nexport default 2;\n',
+      'src/lib/posts/draft.js': 'export const title = 3;\n',
+      'src/lib/posts/nested/c.js': 'export const title = 4;\n',
+      'src/lib/widgets/One.svelte': '<p>one</p>\n',
+      'src/lib/setup/x.js': 'export function setup() {}\nexport const extra = 1;\n',
+      'src/routes/+page.js': [
+        "const posts = import.meta.glob(['$lib/posts/*.js', '!**/draft.js'], { eager: true });",
+        "const widgets = import.meta.glob('../lib/widgets/*.svelte');",
+        "const setups = import.meta.glob(`/src/lib/setup/*.js`, { import: 'setup', eager: true });",
+        'export const load = () => ({ posts, widgets, setups });',
+      ].join('\n') + '\n',
+    }, 'src');
+
+    assert.deepEqual(orphans(report), ['lib/posts/draft.js', 'lib/posts/nested/c.js']);
+    // without an `import` option we cannot tell which names the glob result gives out
+    assert.deepEqual(dead(report), [
+      'lib/posts/a.js#default',
+      'lib/posts/a.js#title',
+      'lib/posts/b.js#default',
+      'lib/posts/b.js#title',
+      'lib/setup/x.js#extra',
+    ]);
+    for (const d of report.insights.deadExports) assert.equal(d.uncertain, d.export === 'extra' ? undefined : true, d.file);
+    assert.ok(report.graph.edges.some(e => e.target === 'lib/widgets/One.svelte' && e.type === 'dynamic'));
+    assert.ok(report.graph.edges.some(e => e.target === 'lib/posts/a.js' && e.type === 'import'));
+  });
+});
+
 describe('entry points', () => {
   it('uses SvelteKit entry files instead of name patterns', async () => {
     const report = await analyzeProject({

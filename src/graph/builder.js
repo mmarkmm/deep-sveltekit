@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { posix, relative, resolve, sep } from 'node:path';
+import { matchesGlob, posix, relative, resolve, sep } from 'node:path';
 
 const { dirname, join } = posix;
 
@@ -135,6 +135,37 @@ export function resolveImport(importSource, fromFile, allFilePaths, aliases, kno
   return { resolved: target, external: false, unresolved: true };
 }
 
+// Turns an import.meta.glob pattern into one relative to the scanned folder.
+function globTarget(pattern, fromFile, aliases, ctx) {
+  if (pattern.startsWith('.')) return join(dirname(fromFile), pattern);
+  if (pattern.startsWith('/')) {
+    return ctx.projectRoot && ctx.scanRoot
+      ? toPosix(relative(ctx.scanRoot, resolve(ctx.projectRoot, pattern.slice(1))))
+      : pattern.slice(1);
+  }
+  const aliased = matchAlias(pattern, aliases);
+  return aliased?.target ? posix.normalize(aliased.target) : null;
+}
+
+// The files an import.meta.glob call loads; patterns starting with ! leave files out.
+export function expandGlob(patterns, fromFile, allFilePaths, aliases, ctx = {}) {
+  const include = [];
+  const exclude = [];
+  for (const raw of patterns) {
+    const negated = raw.startsWith('!');
+    const pattern = negated ? raw.slice(1) : raw;
+    // like Vite, a pattern starting with ** matches anywhere
+    const target = pattern.startsWith('**') ? pattern : globTarget(pattern, fromFile, aliases, ctx);
+    if (target) (negated ? exclude : include).push(target);
+  }
+  const matched = [];
+  for (const path of allFilePaths) {
+    if (path === fromFile) continue;
+    if (include.some(g => matchesGlob(path, g)) && !exclude.some(g => matchesGlob(path, g))) matched.push(path);
+  }
+  return matched;
+}
+
 function getImportType(imp) {
   if (imp.typeOnly) return 'type';
   if (imp.isDynamic) return 'dynamic';
@@ -177,6 +208,23 @@ export function buildGraph(analyzedFiles, options = {}) {
     const imports = file.imports || [];
     for (const imp of imports) {
       if (typeof imp.source !== 'string') continue;
+      if (imp.glob) {
+        for (const target of expandGlob(imp.glob, file.path, allFilePaths, aliases, ctx)) {
+          inDegreeMap[target] = (inDegreeMap[target] || 0) + 1;
+          outDegreeMap[file.path]++;
+          edges.push({
+            source: file.path,
+            target,
+            type: getImportType(imp),
+            specifiers: imp.specifiers,
+            external: false,
+            line: imp.line,
+            glob: true,
+            ...(imp.namesUnknown && { namesUnknown: true }),
+          });
+        }
+        continue;
+      }
       const { resolved, external, unresolved, outside } = resolveImport(
         imp.source, file.path, allFilePaths, aliases, knownDirs, ctx
       );

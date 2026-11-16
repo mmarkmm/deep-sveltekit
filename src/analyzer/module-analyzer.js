@@ -245,9 +245,49 @@ function dynamicImportNames(node, ancestors, roots) {
   return bindingNames(target, nearestScope(ancestors.slice(0, i), roots));
 }
 
+function literalString(node) {
+  if (node?.type === 'Literal' && typeof node.value === 'string') return node.value;
+  if (node?.type === 'TemplateLiteral' && node.expressions.length === 0) return node.quasis[0].value.cooked;
+  return null;
+}
+
+function objectOption(node, name) {
+  if (node?.type !== 'ObjectExpression') return undefined;
+  const prop = node.properties.find(p => keyName(p) === name);
+  if (!prop) return undefined;
+  return prop.value.type === 'Literal' ? prop.value.value : null;
+}
+
+// Vite's import.meta.glob('./posts/*.md', { eager, import }). Vite only accepts literals here.
+function globImport(node) {
+  const callee = node.callee;
+  if (callee?.type !== 'MemberExpression' || callee.computed || callee.property.name !== 'glob') return null;
+  if (callee.object.type !== 'MetaProperty' || callee.object.meta.name !== 'import') return null;
+
+  const arg = node.arguments[0];
+  const patterns = arg?.type === 'ArrayExpression' ? arg.elements.map(literalString) : [literalString(arg)];
+  if (!patterns.length || patterns.some(p => p === null)) return null;
+
+  const options = node.arguments[1];
+  const name = objectOption(options, 'import');
+  return {
+    source: patterns.join(', '),
+    glob: patterns,
+    ...(objectOption(options, 'eager') !== true && { isDynamic: true }),
+    specifiers: typeof name === 'string' ? [{ local: name, imported: name, type: name === 'default' ? 'default' : 'named' }] : [],
+    ...(typeof name !== 'string' && { namesUnknown: true }),
+    line: node.loc?.start?.line || 0,
+  };
+}
+
 function walkForDynamicImports(ast, roots) {
   const dynamicImports = [];
   walk(ast, (node, parent, key, ancestors) => {
+    if (node.type === 'CallExpression') {
+      const glob = globImport(node);
+      if (glob) dynamicImports.push(glob);
+      return;
+    }
     if (node.type !== 'ImportExpression' || typeof node.source?.value !== 'string') return;
     const names = dynamicImportNames(node, ancestors, roots);
     dynamicImports.push({
