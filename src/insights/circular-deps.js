@@ -12,36 +12,37 @@ export function findCircularDependencies(graph) {
   }
 
   const cycles = [];
+  const seenCycles = new Set();
   const visited = new Set();
-  const inStack = new Set();
+  const stackIndex = new Map();
   const stack = [];
 
-  function dfs(node) {
-    visited.add(node);
-    inStack.add(node);
-    stack.push(node);
+  // iterative DFS: long import chains would overflow the call stack
+  for (const start of adj.keys()) {
+    if (visited.has(start)) continue;
+    const work = [{ node: start, next: 0 }];
+    visited.add(start);
+    stackIndex.set(start, stack.length);
+    stack.push(start);
 
-    const neighbors = adj.get(node) || [];
-    for (const next of neighbors) {
-      if (!visited.has(next)) {
-        dfs(next);
-      } else if (inStack.has(next)) {
-        const cycleStart = stack.indexOf(next);
-        if (cycleStart !== -1) {
-          const cycle = stack.slice(cycleStart);
-          cycle.push(next); // close the cycle
-          addCycle(cycles, cycle);
+    while (work.length) {
+      const frame = work[work.length - 1];
+      const neighbors = adj.get(frame.node) || [];
+      if (frame.next < neighbors.length) {
+        const next = neighbors[frame.next++];
+        if (!visited.has(next)) {
+          visited.add(next);
+          stackIndex.set(next, stack.length);
+          stack.push(next);
+          work.push({ node: next, next: 0 });
+        } else if (stackIndex.has(next)) {
+          addCycle(cycles, seenCycles, stack.slice(stackIndex.get(next)));
         }
+        continue;
       }
-    }
-
-    stack.pop();
-    inStack.delete(node);
-  }
-
-  for (const node of adj.keys()) {
-    if (!visited.has(node)) {
-      dfs(node);
+      work.pop();
+      stack.pop();
+      stackIndex.delete(frame.node);
     }
   }
 
@@ -49,15 +50,13 @@ export function findCircularDependencies(graph) {
   return cycles;
 }
 
-function addCycle(cycles, cycle) {
-  const normalized = normalizeCycle(cycle.slice(0, -1));
+function addCycle(cycles, seenCycles, cycle) {
+  const normalized = normalizeCycle(cycle);
   normalized.push(normalized[0]);
 
   const key = normalized.join(' -> ');
-  for (const existing of cycles) {
-    const existingKey = existing.cycle.join(' -> ');
-    if (existingKey === key) return;
-  }
+  if (seenCycles.has(key)) return;
+  seenCycles.add(key);
 
   cycles.push({
     cycle: normalized,
