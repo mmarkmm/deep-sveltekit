@@ -6,7 +6,7 @@ Static analysis for SvelteKit projects. One command, one HTML file.
 npx deep-sveltekit ./src
 ```
 
-Parses JavaScript, TypeScript and Svelte (markup included), resolves `$lib`, `kit.alias`, tsconfig paths, `#imports` and barrel re-exports, and generates a self-contained interactive report.
+Parses JavaScript, TypeScript and Svelte (markup included), resolves `$lib`, `kit.alias`, tsconfig paths, `#imports`, `import.meta.glob` and barrel re-exports, and generates a self-contained interactive report.
 
 ## What you get
 
