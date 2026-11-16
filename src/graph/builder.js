@@ -218,7 +218,6 @@ export function buildGraph(analyzedFiles, options = {}) {
       path: file.path,
       directory: dirname(file.path),
       type: classifyFile(file.path, inDeg, file),
-      data: file,
       metrics: {
         complexity: file.metrics?.complexity || 0,
         maintainability: file.metrics?.maintainability || 100,
@@ -235,7 +234,6 @@ export function buildGraph(analyzedFiles, options = {}) {
         path: pkg,
         directory: 'node_modules',
         type: 'external',
-        data: null,
         metrics: { complexity: 0, maintainability: 100, inDegree: 0, outDegree: 0 },
       });
     }

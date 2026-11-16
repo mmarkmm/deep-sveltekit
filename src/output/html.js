@@ -33,11 +33,19 @@ export async function generateHTML(reportData) {
     readTemplate('app.js'),
   ]);
 
+  // the page only reads part of the report; the rest would just make the file bigger
+  const { _detail, organization, ...insights } = reportData.insights || {};
   const cleaned = {
     ...reportData,
-    files: reportData.files.map(function (f) {
-      const { content, fullPath, ...rest } = f;
-      return rest;
+    insights,
+    files: reportData.files.map(f => {
+      const { content, fullPath, references, metrics, ...rest } = f;
+      const { functionComplexity, ...fileMetrics } = metrics || {};
+      return {
+        ...rest,
+        metrics: fileMetrics,
+        functions: (rest.functions || []).map(({ loc, ...fn }) => fn),
+      };
     })
   };
 

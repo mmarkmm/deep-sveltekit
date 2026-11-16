@@ -4,12 +4,12 @@ export function generateJSON(reportData) {
   const cleaned = {
     ...reportData,
     files: reportData.files.map(f => {
-      const { content, ...rest } = f;
+      const { content, references, ...rest } = f;
       return rest;
     })
   };
 
-  return JSON.stringify(cleaned, null, 2);
+  return JSON.stringify(cleaned);
 }
 
 export async function writeJSON(reportData, outputPath) {

@@ -226,6 +226,7 @@ export function collect(ast, { template = null, content = '' } = {}) {
   const assignedFunctions = [];
   const classes = [];
   const calls = [];
+  const callIndex = new Map();
   const references = new Set();
   const functionComplexity = [];
   const frames = [];
@@ -303,14 +304,18 @@ export function collect(ast, { template = null, content = '' } = {}) {
       }
       case 'CallExpression': {
         const resolved = resolveCallee(node.callee);
-        if (resolved) {
-          calls.push({
-            caller: findEnclosingFunction(ancestors),
-            callee: resolved.name,
-            line: lineAt(node, lineStarts),
-            type: resolved.type
-          });
+        if (!resolved) break;
+        const caller = findEnclosingFunction(ancestors);
+        // one entry per caller and callee keeps big files from repeating the same call
+        const key = `${caller}\0${resolved.name}`;
+        const seen = callIndex.get(key);
+        if (seen) {
+          seen.count++;
+          break;
         }
+        const call = { caller, callee: resolved.name, line: lineAt(node, lineStarts), type: resolved.type, count: 1 };
+        callIndex.set(key, call);
+        calls.push(call);
         break;
       }
     }
