@@ -140,7 +140,8 @@ export async function run(args) {
   printUnparsed(insights.unparsedFiles);
   process.stdout.write(`  ${c.green('framework')} ${reportData.meta.framework}\n`);
   if (routes.length > 0) {
-    process.stdout.write(`  ${c.green('routes')} ${routes.length}\n`);
+    const paths = new Set(routes.map(r => r.path)).size;
+    process.stdout.write(`  ${c.green('routes')} ${plural(paths, 'path')} in ${plural(routes.length, 'file')}\n`);
   }
   process.stdout.write(`  ${c.green('graph')} ${graph.nodes.length} nodes, ${graph.edges.length} edges\n`);
 

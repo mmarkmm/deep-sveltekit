@@ -2,7 +2,7 @@ import { readFile } from 'fs/promises';
 import { join, dirname } from 'path';
 import { readdir } from 'fs/promises';
 
-const SVELTEKIT_CONFIGS = ['svelte.config.js', 'svelte.config.ts'];
+const SVELTEKIT_CONFIGS = ['svelte.config.js', 'svelte.config.mjs', 'svelte.config.ts'];
 
 async function readPackageJson(rootDir) {
   let dir = rootDir;

@@ -1,109 +1,95 @@
-const ROUTE_FILES = {
-  '+page.svelte': 'page',
-  '+page.server.js': 'page',
-  '+page.server.ts': 'page',
-  '+page.js': 'page',
-  '+page.ts': 'page',
-  '+server.js': 'api',
-  '+server.ts': 'api',
-  '+layout.svelte': 'layout',
-  '+layout.server.js': 'layout',
-  '+layout.server.ts': 'layout',
-  '+layout.js': 'layout',
-  '+layout.ts': 'layout',
-  '+error.svelte': 'error',
-};
+import { posix, relative, resolve, sep } from 'node:path';
 
-const HTTP_METHODS = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'HEAD', 'OPTIONS'];
+// +page.svelte, +page@.svelte, +layout@(group).svelte, +page.server.ts, +server.js, +error.svelte
+const ROUTE_FILE = /^\+(page|layout|server|error)(@[^.]*)?(\.server)?\.(svelte|[cm]?[jt]s)$/;
+const PARAM = /\[\[(\w+)(?:=(\w+))?\]\]|\[(\.\.\.)?(\w+)(?:=(\w+))?\]/g;
+const TYPES = { page: 'page', layout: 'layout', server: 'api', error: 'error' };
 
-function extractRoutePath(filePath) {
-  // routes/api/users/[id]/+server.js -> /api/users/:id
-  const match = filePath.match(/(?:^|.*\/)routes\/(.*?)\/\+/);
-  if (!match) return '/';
+const HTTP_METHODS = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'HEAD', 'OPTIONS', 'QUERY', 'fallback'];
+const PAGE_OPTIONS = ['prerender', 'ssr', 'csr', 'trailingSlash', 'config', 'entries'];
 
-  let route = '/' + match[1];
-
-  route = route.replace(/\[\.\.\.(\w+)\]/g, '*$1');
-  route = route.replace(/\[(\w+)\]/g, ':$1');
-  route = route.replace(/\/\([^)]+\)/g, '');
-
-  return route || '/';
+export function routeFileType(name) {
+  const m = ROUTE_FILE.exec(name);
+  if (!m) return null;
+  const [, kind, , server, ext] = m;
+  if (kind === 'server' && (server || ext === 'svelte')) return null;
+  if (kind === 'error' && ext !== 'svelte') return null;
+  return TYPES[kind];
 }
 
-function extractParams(routePath) {
+function decodeEscapes(segment) {
+  return segment
+    .replace(/\[x\+([0-9a-f]{2})\]/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+    .replace(/\[u\+([0-9a-f]{4,6}(?:-[0-9a-f]{4,6})*)\]/gi, (_, hex) =>
+      String.fromCodePoint(...hex.split('-').map(h => parseInt(h, 16))));
+}
+
+// routes/api/users/[id]/+server.js -> /api/users/:id
+export function routePath(dir) {
   const params = [];
-  const paramRegex = /:(\w+)/g;
-  let m;
-  while ((m = paramRegex.exec(routePath)) !== null) {
-    params.push(m[1]);
+  const matchers = {};
+  const segments = [];
+
+  for (const raw of dir.split('/').filter(Boolean)) {
+    if (/^\(.+\)$/.test(raw)) continue;
+    // [[optional]], [...rest], [name] — each may carry a matcher: [id=integer]
+    const segment = decodeEscapes(raw).replace(PARAM, (_, optName, optMatcher, rest, name, matcher) => {
+      const param = optName ?? name;
+      params.push(param);
+      if (optMatcher ?? matcher) matchers[param] = optMatcher ?? matcher;
+      if (optName) return ':' + param + '?';
+      return (rest ? '*' : ':') + param;
+    });
+    segments.push(segment);
   }
-  const catchAll = routePath.match(/\*(\w+)/g);
-  if (catchAll) {
-    params.push(...catchAll.map(p => p.slice(1)));
-  }
-  return params;
+
+  return { path: '/' + segments.join('/'), params, matchers };
 }
 
-function detectHttpMethods(content) {
-  const methods = [];
-  for (const method of HTTP_METHODS) {
-    // Match: export const GET, export let GET, export function GET, export async function GET
-    // Also: export { GET } or export { GET as default }
-    const patterns = [
-      new RegExp(`export\\s+(?:const|let|function|async\\s+function)\\s+${method}\\b`),
-      new RegExp(`export\\s*\\{[^}]*\\b${method}\\b[^}]*\\}`),
-    ];
-    if (patterns.some(p => p.test(content))) {
-      methods.push(method);
-    }
-  }
-  return methods;
+function routesDirOf(project) {
+  if (!project?.projectRoot) return null;
+  const rel = relative(project.scanRoot, resolve(project.projectRoot, project.kitFiles.routes)).split(sep).join('/');
+  return rel === '' ? '' : rel + '/';
 }
 
-function hasLoadFunction(content) {
-  return /export\s+(?:const|let|function|async\s+function)\s+load\b/.test(content);
-}
-
-function hasActionsExport(content) {
-  return /export\s+const\s+actions\b/.test(content);
-}
-
-export function analyzeSvelteKitRoutes(files, analyzedFiles) {
+export function analyzeSvelteKitRoutes(files, analyzedFiles, project = null) {
+  const exportsByPath = new Map((analyzedFiles || []).map(f => [f.path, new Set((f.exports || []).map(e => e.name))]));
+  const routesDir = routesDirOf(project);
   const routes = [];
 
   for (const file of files) {
-    const fileName = file.path.split('/').pop();
-    const routeType = ROUTE_FILES[fileName];
-    if (!routeType) continue;
+    const fileName = posix.basename(file.path);
+    const type = routeFileType(fileName);
+    if (!type) continue;
 
-    if (!file.path.match(/(?:^|\/)routes\//)) continue;
+    let dir;
+    if (routesDir !== null) {
+      if (routesDir && !file.path.startsWith(routesDir)) continue;
+      dir = posix.dirname(file.path.slice(routesDir.length));
+    } else {
+      const m = file.path.match(/(?:^|\/)routes\/(.*)$/);
+      if (!m) continue;
+      dir = posix.dirname(m[1]);
+    }
 
-    const routePath = extractRoutePath(file.path);
-    const params = extractParams(routePath);
-    const content = file.content || '';
+    const { path, params, matchers } = routePath(dir === '.' ? '' : dir);
+    const exported = exportsByPath.get(file.path) ?? new Set();
 
     const route = {
-      path: routePath,
+      path,
       file: file.path,
-      type: routeType,
-      methods: [],
-      hasLoad: false,
-      hasActions: false,
+      type,
+      methods: type === 'api' ? HTTP_METHODS.filter(m => exported.has(m)) : [],
+      hasLoad: exported.has('load'),
+      hasActions: exported.has('actions'),
       params,
     };
-
-    if (routeType === 'api') {
-      route.methods = detectHttpMethods(content);
-    }
-
-    if (fileName.includes('server')) {
-      route.hasLoad = hasLoadFunction(content);
-      route.hasActions = hasActionsExport(content);
-    }
-
+    if (Object.keys(matchers).length) route.matchers = matchers;
+    const options = PAGE_OPTIONS.filter(o => exported.has(o));
+    if (options.length) route.options = options;
     routes.push(route);
   }
 
-  routes.sort((a, b) => a.path.localeCompare(b.path));
+  routes.sort((a, b) => a.path.localeCompare(b.path) || a.file.localeCompare(b.file));
   return routes;
 }

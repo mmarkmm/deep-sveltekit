@@ -31,10 +31,11 @@ export async function analyze(directory, options = {}) {
   const rootDir = resolve(directory);
   const files = await scanDirectory(rootDir, { depth: options.depth });
   const analyzed = analyzeAll(files);
-  const framework = options.framework || (await detectFramework(rootDir, files)).name;
-
-  const routes = framework === 'sveltekit' ? analyzeSvelteKitRoutes(files, analyzed) : [];
   const project = await loadProject(rootDir);
+  const framework = options.framework
+    || (project.isSvelteKit ? 'sveltekit' : (await detectFramework(rootDir, files)).name);
+
+  const routes = framework === 'sveltekit' ? analyzeSvelteKitRoutes(files, analyzed, project) : [];
   const graph = buildGraph(analyzed, { rootDir, project });
   const insights = runInsights(graph, analyzed, routes, framework, project);
 
