@@ -103,11 +103,16 @@ function patternKeys(pattern) {
 
 // Which properties of `name` does `scope` read? null if it is used any other way.
 // `scope` may be a list of roots: a component's script and its template.
-function memberNames(scope, name) {
+function memberNames(scope, name, seen = new Set([name])) {
   const names = new Set();
   let opaque = false;
   for (const root of [scope].flat()) walk(root, (node, parent, key, ancestors) => {
     if (opaque) return false;
+    // Svelte gives <Dialog.Root> as the plain string 'Dialog.Root'
+    if (node.type === 'Component' && node.name.startsWith(name + '.')) {
+      names.add(node.name.slice(name.length + 1).split('.')[0]);
+      return;
+    }
     if (node.type !== 'Identifier' || node.name !== name) return;
     // the binding itself, inside a destructuring pattern
     if (parent?.type === 'ArrayPattern' || parent?.type === 'RestElement') return;
@@ -129,7 +134,18 @@ function memberNames(scope, name) {
     if (FUNCTION_TYPES.has(parent?.type) && key === 'params') return;
     if (parent?.type === 'Property' && key === 'key' && !parent.computed) return;
     if (parent?.type === 'AssignmentExpression' && key === 'left') return;
-    // `if (!mod)` and `mod ? … : …` only look at the binding, they do not pass it on
+    // `mod || {}` and `mod ?? {}` hand the module on, so follow the variable it lands in
+    if (parent?.type === 'LogicalExpression' && key === 'left' && parent.operator !== '&&') {
+      const holder = ancestors.at(-2);
+      const id = holder?.type === 'VariableDeclarator' && holder.init === parent ? holder.id : null;
+      let more = null;
+      if (id?.type === 'ObjectPattern') more = patternKeys(id);
+      else if (id?.type === 'Identifier' && !seen.has(id.name)) more = memberNames(scope, id.name, seen.add(id.name));
+      if (more) more.forEach(k => names.add(k));
+      else opaque = true;
+      return;
+    }
+    // `if (!mod)`, `mod && …` and `mod ? … : …` only look at the binding, they do not pass it on
     if (TEST_POSITIONS[parent?.type]?.includes(key)) return;
     if (parent?.type === 'UnaryExpression' || parent?.type === 'BinaryExpression') return;
     opaque = true;

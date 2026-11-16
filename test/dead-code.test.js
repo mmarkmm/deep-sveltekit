@@ -142,6 +142,44 @@ describe('namespace imports and local-only exports', () => {
     assert.deepEqual(dead(report), ['lib/cfg.js#C', 'lib/cfg.js#D']);
   });
 
+  it('counts <Dialog.Root> in markup as a use of Root', async () => {
+    const report = await analyzeProject({
+      ...KIT,
+      'src/lib/ui/dialog.js': 'export const Root = 1;\nexport const Item = 2;\nexport const Sub = 3;\nexport const Unused = 4;\n',
+      'src/routes/+page.svelte': [
+        '<script>',
+        "  import * as Dialog from '$lib/ui/dialog.js';",
+        '</script>',
+        '<Dialog.Root><Dialog.Item>x</Dialog.Item><Dialog.Sub.Part /></Dialog.Root>',
+      ].join('\n') + '\n',
+    }, 'src');
+
+    assert.deepEqual(dead(report), ['lib/ui/dialog.js#Unused']);
+  });
+
+  it('follows a module object passed on through || and ??', async () => {
+    const report = await analyzeProject({
+      ...KIT,
+      'src/lib/logic.js': 'export const used1 = 1;\nexport const unused1 = 2;\n',
+      'src/lib/opts.js': 'export const x = 1;\nexport const unused2 = 2;\n',
+      'src/lib/guard.js': 'export const g = 1;\nexport const unused3 = 2;\n',
+      'src/routes/+page.js': [
+        'export async function load() {',
+        "  const m = await import('$lib/logic.js');",
+        '  const api = m || {};',
+        '  api.used1();',
+        "  const ns = await import('$lib/opts.js');",
+        '  const { x } = ns ?? {};',
+        "  const guard = await import('$lib/guard.js');",
+        '  return [x, guard && guard.g];',
+        '}',
+      ].join('\n') + '\n',
+    }, 'src');
+
+    assert.deepEqual(dead(report), ['lib/guard.js#unused3', 'lib/logic.js#unused1', 'lib/opts.js#unused2']);
+    for (const d of report.insights.deadExports) assert.equal(d.uncertain, undefined, d.export);
+  });
+
   it('lists exports that only their own file uses', async () => {
     const report = await analyzeProject({
       ...KIT,
