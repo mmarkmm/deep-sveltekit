@@ -16,6 +16,8 @@ describe('cli arguments', () => {
     assert.throws(() => parseArgs(['.', '-o']), /output/);
     assert.throws(() => parseArgs(['.', '--bogus']), /bogus/);
     assert.throws(() => parseArgs(['.', '-f', 'xml']), /format/);
+    assert.throws(() => parseArgs(['.', '--clone-min-tokens', '1.5']), /clone-min-tokens/);
+    assert.equal(parseArgs(['.', '--clone-min-tokens', '0']).cloneMinTokens, 0);
   });
 
   it('exits with an error message, not a stack trace', () => {

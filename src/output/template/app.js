@@ -1149,7 +1149,9 @@
     var orphanPenalty = Math.min(Math.round((orphans.length / totalFiles) * 30), 15);
     var cxPenalty = Math.min(Math.round(avgCx * 0.8), 25);
     var riskPenalty = Math.min(topRisk.length * 2, 10);
-    var healthScore = Math.max(0, 100 - circularPenalty - deadPenalty - orphanPenalty - cxPenalty - riskPenalty);
+    var dups = ins.duplicates || { groups: [], percent: 0 };
+    var dupPenalty = Math.min(Math.round(dups.percent / 2), 10);
+    var healthScore = Math.max(0, 100 - circularPenalty - deadPenalty - orphanPenalty - cxPenalty - riskPenalty - dupPenalty);
     var scoreColor = healthScore >= 80 ? '#3fb950' : healthScore >= 60 ? '#d29922' : '#f85149';
     var scoreLabel = healthScore >= 80 ? 'Healthy' : healthScore >= 60 ? 'Fair' : 'Needs Work';
     var scoreRadius = 54;
@@ -1197,6 +1199,7 @@
     if (orphanPenalty > 0) html += '<span class="health-bp">-' + orphanPenalty + ' orphans</span>';
     if (cxPenalty > 0) html += '<span class="health-bp">-' + cxPenalty + ' complexity</span>';
     if (riskPenalty > 0) html += '<span class="health-bp">-' + riskPenalty + ' risk hotspots</span>';
+    if (dupPenalty > 0) html += '<span class="health-bp">-' + dupPenalty + ' duplication</span>';
     if (healthScore === 100) html += '<span class="health-bp" style="color:#3fb950">Perfect</span>';
     html += '</div>';
 
@@ -1267,6 +1270,27 @@
     );
 
     html += '</div>'; // close insight-grid
+
+    // Duplicated code
+    var dupGroups = dups.groups || [];
+    var dupTotal = dups.totalGroups || dupGroups.length;
+    var testDupCount = dups.testGroups || 0;
+    html += insightSection('duplicates', 'Duplicated Code', dupTotal, 'warning',
+      dupGroups.length === 0 ? '<div class="insight-empty">No copied blocks found.</div>' :
+        '<div class="insight-risk-desc">' + dups.percent + '% of all lines sit in a copied block. Same structure counts even when names differ.' +
+        (testDupCount > 0 ? ' ' + testDupCount + ' more groups are only in tests and are not listed.' : '') + '</div>' +
+        dupGroups.map(function (g) {
+          var inner = '<div class="dup-target">' + g.tokens + ' tokens, ' + g.lines + ' lines, ' + g.fragments.length + ' copies</div>';
+          inner += '<div class="dup-paths">';
+          g.fragments.forEach(function (f) {
+            inner += '<div class="dup-path-row" data-insight-file="' + escapeHtml(f.file) + '">' +
+              '<code class="dup-raw">' + escapeHtml(shortPath(f.file)) + ':' + f.startLine + '-' + f.endLine + '</code></div>';
+          });
+          inner += '</div>';
+          return '<div class="insight-card">' + inner + '</div>';
+        }).join('') +
+        (dupTotal > dupGroups.length ? '<div class="insight-empty">' + (dupTotal - dupGroups.length) + ' smaller groups are in the JSON report.</div>' : '')
+    );
 
     // Circular Dependencies
     html += insightSection('circular', 'Circular Dependencies', circular.length, 'error',

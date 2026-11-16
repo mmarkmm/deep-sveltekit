@@ -1,6 +1,7 @@
 import { parseSource } from './parser.js';
 import { extractModuleInfo } from './module-analyzer.js';
 import { collect } from './collect.js';
+import { createTokenSink } from './token-analyzer.js';
 import { calculateMetrics } from '../graph/metrics.js';
 import { dirname } from 'path';
 
@@ -13,7 +14,9 @@ function describeError(stage, err) {
   };
 }
 
-export function analyzeFile(scannedFile) {
+// With a TokenTable, the file's token stream is kept for clone detection. It
+// stays off the enumerable fields so it never ends up in a report.
+export function analyzeFile(scannedFile, { tokenTable } = {}) {
   const base = {
     path: scannedFile.path,
     directory: dirname(scannedFile.path),
@@ -31,9 +34,10 @@ export function analyzeFile(scannedFile) {
     metrics: { complexity: 0, maintainability: 0, functionComplexity: [], linesOfCode: scannedFile.lines, linesOfLogic: 0 },
   };
 
+  const sink = tokenTable ? createTokenSink(tokenTable) : null;
   let parsed;
   try {
-    parsed = parseSource(scannedFile.content, scannedFile.path);
+    parsed = parseSource(scannedFile.content, scannedFile.path, { onToken: sink?.onToken });
   } catch (err) {
     parsed = { ast: null, error: err };
   }
@@ -74,9 +78,10 @@ export function analyzeFile(scannedFile) {
     parseError: false,
   };
   if (error) result.error = error;
+  if (sink) Object.defineProperty(result, 'tokens', { value: sink.finish(), enumerable: false });
   return result;
 }
 
-export function analyzeAll(files) {
-  return files.map(f => analyzeFile(f));
+export function analyzeAll(files, options = {}) {
+  return files.map(f => analyzeFile(f, options));
 }

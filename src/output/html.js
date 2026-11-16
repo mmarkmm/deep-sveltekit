@@ -34,7 +34,16 @@ export async function generateHTML(reportData) {
   ]);
 
   // the page only reads part of the report; the rest would just make the file bigger
-  const { _detail, organization, ...insights } = reportData.insights || {};
+  const { _detail, organization, duplicates, ...insights } = reportData.insights || {};
+  if (duplicates) {
+    const shown = duplicates.groups.filter(g => !g.test);
+    insights.duplicates = {
+      percent: duplicates.percent,
+      groups: shown.slice(0, 50),
+      totalGroups: shown.length,
+      testGroups: duplicates.groups.length - shown.length,
+    };
+  }
   const cleaned = {
     ...reportData,
     insights,

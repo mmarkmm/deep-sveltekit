@@ -3,8 +3,9 @@ import { createEntryContext, findDeadExports, findOrphanFiles } from './dead-cod
 import { findComplexityIssues } from './complexity.js';
 import { analyzeCoupling } from './coupling.js';
 import { analyzeOrganization } from './organization.js';
+import { findDuplicates } from './duplication.js';
 
-export function runInsights(graph, analyzedFiles, routes = [], framework = 'generic', project = null) {
+export function runInsights(graph, analyzedFiles, routes = [], framework = 'generic', project = null, { tokenTable, minTokens } = {}) {
   const entries = createEntryContext(project);
   const circular = findCircularDependencies(graph);
   const { deadExports, testOnlyExports, localOnlyExports } = findDeadExports(graph, analyzedFiles, entries);
@@ -26,6 +27,7 @@ export function runInsights(graph, analyzedFiles, routes = [], framework = 'gene
   return {
     unparsedFiles,
     unresolvedImports,
+    duplicates: findDuplicates(analyzedFiles, tokenTable, { minTokens }),
     circular,
     deadExports,
     testOnlyExports,

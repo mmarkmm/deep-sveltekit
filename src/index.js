@@ -17,6 +17,7 @@ import { analyzeSvelteKitRoutes } from './frameworks/sveltekit.js';
 import { buildGraph } from './graph/builder.js';
 import { runInsights } from './insights/index.js';
 import { loadProject } from './project.js';
+import { TokenTable } from './analyzer/token-analyzer.js';
 
 export async function getVersion() {
   try {
@@ -30,14 +31,16 @@ export async function getVersion() {
 export async function analyze(directory, options = {}) {
   const rootDir = resolve(directory);
   const files = await scanDirectory(rootDir, { depth: options.depth });
-  const analyzed = analyzeAll(files);
+  const minTokens = options.cloneMinTokens ?? 60;
+  const tokenTable = minTokens > 0 ? new TokenTable() : null;
+  const analyzed = analyzeAll(files, { tokenTable });
   const project = await loadProject(rootDir);
   const framework = options.framework
     || (project.isSvelteKit ? 'sveltekit' : (await detectFramework(rootDir, files)).name);
 
   const routes = framework === 'sveltekit' ? analyzeSvelteKitRoutes(files, analyzed, project) : [];
   const graph = buildGraph(analyzed, { rootDir, project });
-  const insights = runInsights(graph, analyzed, routes, framework, project);
+  const insights = runInsights(graph, analyzed, routes, framework, project, { tokenTable, minTokens });
 
   return {
     meta: {

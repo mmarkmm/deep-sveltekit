@@ -27,6 +27,7 @@ export function parseArgs(args) {
       format: { type: 'string', short: 'f', default: 'html' },
       framework: { type: 'string' },
       depth: { type: 'string' },
+      'clone-min-tokens': { type: 'string', default: '60' },
       'no-open': { type: 'boolean', default: false },
       version: { type: 'boolean', short: 'v', default: false },
       help: { type: 'boolean', short: 'h', default: false },
@@ -41,6 +42,10 @@ export function parseArgs(args) {
     depth = Number(values.depth);
     if (!Number.isInteger(depth) || depth < 0) throw new Error(`--depth needs a whole number, got "${values.depth}"`);
   }
+  const cloneMinTokens = Number(values['clone-min-tokens']);
+  if (!Number.isInteger(cloneMinTokens) || cloneMinTokens < 0) {
+    throw new Error(`--clone-min-tokens needs a whole number, got "${values['clone-min-tokens']}"`);
+  }
   if (positionals.length > 1) throw new Error(`expected one directory, got ${positionals.join(' ')}`);
 
   return {
@@ -49,6 +54,7 @@ export function parseArgs(args) {
     format: values.format,
     framework: values.framework ?? null,
     depth,
+    cloneMinTokens,
     open: !values['no-open'],
     version: values.version,
     help: values.help,
@@ -67,6 +73,7 @@ ${c.bold('Options:')}
   -f, --format <type>     Output format: html, json ${c.dim('(default: html)')}
   --framework <name>      Skip detection: sveltekit, svelte or generic
   --depth <n>             Max directory depth
+  --clone-min-tokens <n>  Smallest copied block to report ${c.dim('(default: 60, 0 turns it off)')}
   --no-open               Don't open report in browser
   -v, --version           Show version
   -h, --help              Show help
@@ -102,6 +109,16 @@ function printUnparsed(unparsed) {
 }
 
 
+function printDuplicates(dups) {
+  const groups = dups.groups.filter(g => !g.test);
+  process.stdout.write(`  Duplicated:   ${plural(groups.length, 'block')}, ${dups.percent}% of lines\n`);
+  for (const g of groups.slice(0, 3)) {
+    const where = g.fragments.map(f => `${f.file}:${f.startLine}`).slice(0, 3).join(', ');
+    const more = g.fragments.length > 3 ? ` +${g.fragments.length - 3}` : '';
+    process.stdout.write(`    ${c.dim(`${g.lines} lines ×${g.fragments.length}`)} ${where}${more}\n`);
+  }
+}
+
 export async function run(args) {
   const opts = parseArgs(args);
   const version = await getVersion();
@@ -121,7 +138,7 @@ export async function run(args) {
   process.stdout.write(`\n${c.bold(`deep-sveltekit v${version}`)}\n`);
   process.stdout.write(`${c.dim('Scanning')} ${rootDir}\n\n`);
 
-  const reportData = await analyze(rootDir, { depth: opts.depth, framework: opts.framework });
+  const reportData = await analyze(rootDir, { depth: opts.depth, framework: opts.framework, cloneMinTokens: opts.cloneMinTokens });
   const { stats, graph, routes, insights } = reportData;
 
   process.stdout.write(`  ${c.green('found')} ${stats.totalFiles} files\n`);
@@ -159,6 +176,7 @@ export async function run(args) {
   process.stdout.write(`  Orphans:      ${insights.orphans.length}\n`);
   process.stdout.write(`  Dead exports: ${insights.deadExports.length}\n`);
   process.stdout.write(`  Test-only:    ${plural(insights.testOnlyFiles.length, 'file')}, ${plural(insights.testOnlyExports.length, 'export')}\n`);
+  printDuplicates(insights.duplicates);
   if (insights.unresolvedImports.length) {
     process.stdout.write(`  ${c.red('Broken imports:')} ${insights.unresolvedImports.length}\n`);
   }

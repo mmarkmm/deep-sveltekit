@@ -40,4 +40,22 @@ describe('report output', () => {
     assert.ok(!html.includes('"organization"'));
     assert.ok(html.includes('"run"'));
   });
+
+  it('puts only the biggest copied blocks into the HTML', async () => {
+    const report = await analyzeProject(FILES);
+    const fragment = { file: 'a.js', startLine: 1, endLine: 2 };
+    report.insights.duplicates = {
+      percent: 12.5,
+      groups: [
+        ...Array.from({ length: 60 }, () => ({ tokens: 80, lines: 2, fragments: [fragment, fragment] })),
+        { tokens: 70, lines: 2, fragments: [fragment, fragment], test: true },
+      ],
+    };
+    const html = await generateHTML(report);
+    const start = html.indexOf('window.__DEEP_SVELTEKIT__ = ') + 'window.__DEEP_SVELTEKIT__ = '.length;
+    const { duplicates } = JSON.parse(html.slice(start, html.indexOf(';</script>', start))).insights;
+    assert.equal(duplicates.groups.length, 50);
+    assert.equal(duplicates.totalGroups, 60);
+    assert.equal(duplicates.testGroups, 1);
+  });
 });
