@@ -1,6 +1,6 @@
 {
   "name": "deep-sveltekit",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Static analysis and architecture map for SvelteKit projects",
   "type": "module",
   "bin": {
@@ -11,7 +11,8 @@
     ".": "./src/index.js"
   },
   "scripts": {
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "prepublishOnly": "npm test"
   },
   "keywords": [
     "sveltekit",
@@ -25,7 +26,7 @@
   ],
   "license": "MIT",
   "engines": {
-    "node": ">=18.0.0"
+    "node": ">=26"
   },
   "dependencies": {
     "@sveltejs/acorn-typescript": "^1.0.13",
@@ -43,5 +44,8 @@
     "type": "git",
     "url": "git+https://github.com/mmarkmm/deep-sveltekit.git"
   },
-  "homepage": "https://github.com/mmarkmm/deep-sveltekit"
+  "homepage": "https://github.com/mmarkmm/deep-sveltekit",
+  "bugs": {
+    "url": "https://github.com/mmarkmm/deep-sveltekit/issues"
+  }
 }
