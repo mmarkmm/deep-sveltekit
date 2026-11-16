@@ -11,6 +11,21 @@ async function readTemplate(filename) {
   return readFile(join(TEMPLATE_DIR, filename), 'utf-8');
 }
 
+const HTML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, ch => HTML_ESCAPES[ch]);
+}
+
+// JSON inside <script>: escape `<` so no `</script>` or `<!--` survives, and the
+// two line separators that older engines treat as newlines.
+export function scriptSafeJSON(value) {
+  return JSON.stringify(value)
+    .replace(/</g, '\\u003c')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+}
+
 export async function generateHTML(reportData) {
   const [template, styles, script] = await Promise.all([
     readTemplate('index.html'),
@@ -26,17 +41,18 @@ export async function generateHTML(reportData) {
     })
   };
 
-  const dataScript = 'window.__DEEP_SVELTEKIT__ = ' + JSON.stringify(cleaned) + ';';
+  const dataScript = 'window.__DEEP_SVELTEKIT__ = ' + scriptSafeJSON(cleaned) + ';';
 
-  const projectName = (reportData.meta && reportData.meta.name) || 'project';
-  const version = (reportData.meta && reportData.meta.version) || '1.0.0';
+  const projectName = escapeHtml((reportData.meta && reportData.meta.name) || 'project');
+  const version = escapeHtml((reportData.meta && reportData.meta.version) || '1.0.0');
 
+  // function replacers, so `$&` and `$$` in the inserted text stay as they are
   let html = template;
-  html = html.replace('{{STYLES}}', styles);
-  html = html.replace('{{SCRIPT}}', script);
-  html = html.replace('{{DATA}}', dataScript);
-  html = html.replaceAll('{{PROJECT_NAME}}', projectName);
-  html = html.replaceAll('{{VERSION}}', version);
+  html = html.replace('{{STYLES}}', () => styles);
+  html = html.replace('{{SCRIPT}}', () => script);
+  html = html.replace('{{DATA}}', () => dataScript);
+  html = html.replaceAll('{{PROJECT_NAME}}', () => projectName);
+  html = html.replaceAll('{{VERSION}}', () => version);
 
   return html;
 }
